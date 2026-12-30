@@ -531,7 +531,7 @@ DWORD AudioPassthruPrivate::threadWorker(void)
 		const bool ok = index >= 0 && index < h.totalNumDevices &&
 			split_.channels[0].id == h.pwszID[index] &&
 			MonitorSplit::run(split_, { h.pAudioClientCapture, h.pAudioCaptureLoopback,
-				h.pAudioClientPlayback, h.pAudioClientPlaybackRender, *p_dfx_dsp_,
+				*p_dfx_dsp_,
 				h.stopAudioCaptureAndPlaybackLoop, h.splitMaster, h.hnsRequestedDurationPlayback }, splitControls_);
 		splitControls_.state = ok ? MonitorSplit::State::Waiting : MonitorSplit::State::Failed;
 		return ok ? OKAY : NOT_OKAY;

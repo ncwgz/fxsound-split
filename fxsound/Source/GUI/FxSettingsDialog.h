@@ -142,6 +142,7 @@ private:
 		struct Row
 		{
 			Label title, volumeLabel, delayLabel;
+			std::unique_ptr<MonitorSplit::Meter> meter;
 			ComboBox device;
 			Slider volume, delay;
 			TextButton test{ "Test" };

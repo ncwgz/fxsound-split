@@ -225,6 +225,7 @@
   <ItemGroup>
     <ClCompile Include="src\AudioPassthru\AudioPassthru.cpp" />
     <ClCompile Include="src\AudioPassthru\MonitorSplitDevices.cpp" />
+    <ClCompile Include="src\AudioPassthru\MonitorSplitOutputs.cpp" />
     <ClCompile Include="src\AudioPassthru\MonitorSplitRenderer.cpp" />
     <ClCompile Include="src\AudioPassthru\AudioPassthruPrivate.cpp" />
     <ClCompile Include="src\FILE\FileDate.cpp" />
@@ -277,6 +278,7 @@
   <ItemGroup>
     <ClInclude Include="include\MonitorSplit.h" />
     <ClInclude Include="include\MonitorSplitDevices.h" />
+    <ClInclude Include="include\MonitorSplitOutputs.h" />
     <ClInclude Include="include\MonitorSplitRenderer.h" />
     <ClInclude Include="include\MonitorSplitBuffer.h" />
     <ClInclude Include="include\AudioPassthru.h" />

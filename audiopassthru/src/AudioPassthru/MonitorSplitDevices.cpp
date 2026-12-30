@@ -5,6 +5,8 @@
 #include <ksmedia.h>
 #include "MonitorSplitDevices.h"
 #include <devicetopology.h>
+#include <endpointvolume.h>
+#include <audiopolicy.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
 #include <memory>
@@ -15,6 +17,33 @@ namespace MonitorSplit
 using Microsoft::WRL::ComPtr;
 namespace
 {
+int percent(float level)
+{
+    return level > 0 && level < 0.01f ? 1 : int(level * 100 + 0.5f);
+}
+
+struct WindowsMeter final : Meter
+{
+    ComPtr<IAudioEndpointVolume> endpoint;
+    ComPtr<ISimpleAudioVolume> session;
+    ComPtr<IAudioMeterInformation> signal;
+
+    Levels read() const override
+    {
+        Levels levels;
+        BOOL mute = FALSE;
+        float value = 0;
+        if (endpoint && SUCCEEDED(endpoint->GetMute(&mute)) &&
+            SUCCEEDED(endpoint->GetMasterVolumeLevelScalar(&value)))
+            levels.device = mute ? -2 : percent(value);
+        if (session && SUCCEEDED(session->GetMute(&mute)) && SUCCEEDED(session->GetMasterVolume(&value)))
+            levels.session = mute ? -2 : percent(value);
+        if (signal && SUCCEEDED(signal->GetPeakValue(&value)))
+            levels.peak = value;
+        return levels;
+    }
+};
+
 struct Property : PROPVARIANT
 {
     Property() { PropVariantInit(this); }
@@ -52,6 +81,27 @@ std::wstring adapterId(IMMDeviceEnumerator* devices, IMMDevice* endpoint)
     return key;
 }
 
+}
+
+std::unique_ptr<Meter> meter(const std::wstring& id)
+{
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> device;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) ||
+        FAILED(devices->GetDevice(id.c_str(), &device)))
+        return {};
+
+    auto result = std::make_unique<WindowsMeter>();
+    device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                     reinterpret_cast<void**>(result->endpoint.GetAddressOf()));
+    device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr,
+                     reinterpret_cast<void**>(result->signal.GetAddressOf()));
+    // Match the process-local default audio session used by Outputs::Sink.
+    ComPtr<IAudioSessionManager> manager;
+    if (SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr,
+                                   reinterpret_cast<void**>(manager.GetAddressOf()))))
+        manager->GetSimpleAudioVolume(nullptr, 0, &result->session);
+    return result;
 }
 
 bool supported(const WAVEFORMATEX& f)

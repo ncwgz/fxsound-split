@@ -98,11 +98,12 @@ static void delayAndWrap()
 
 static void identification()
 {
-    for (unsigned side = 0; side < 2; ++side)
+    auto c = pairConfig();
+    c.channels[1].delayMs = 20;
+    Buffer b(c);
+    // Exercise both test buttons on the same running pair, including delay tails.
+    for (unsigned side : {0u, 1u, 0u})
     {
-        auto c = pairConfig();
-        c.channels[side].delayMs = 20;
-        Buffer b(c);
         b.test(side);
         float l[960], r[960];
         unsigned duration = 0;
@@ -116,10 +117,27 @@ static void identification()
                 peak = (std::max)(peak, std::abs((side ? r : l)[i]));
             }
             duration += n;
-            assert(duration <= 24960);
+            assert(duration <= 2 * rate + 960);
         }
-        assert(peak > 0.07f && peak <= 0.08f && duration == 24960);
+        assert(peak > 0.07f && peak <= 0.08f && duration == 2 * rate + 960);
     }
+}
+
+static void playbackProgress()
+{
+    PlaybackProgress left, right;
+    left.started(1000);
+    right.started(1000);
+    assert(left.check(1440, 960, 1010));
+    assert(right.check(1440, 1440, 1010));
+    assert(left.advanced() && !right.advanced());
+    assert(!right.check(1440, 1440, 1500));
+    assert(left.check(960, 0, 1500));
+    assert(left.check(0, 0, 9000)); // Idle playback can remain stopped indefinitely.
+    left.started(10000);
+    assert(left.check(480, 480, 10499));
+    assert(left.check(480, 240, 10500));
+    assert(!left.check(240, 240, 11000));
 }
 
 static void clocks()
@@ -151,6 +169,7 @@ int main()
     channels();
     delayAndWrap();
     identification();
+    playbackProgress();
     clocks();
     std::cout << "Monitor split tests passed\n";
 }

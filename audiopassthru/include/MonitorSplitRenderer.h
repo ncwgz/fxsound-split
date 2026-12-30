@@ -16,14 +16,11 @@ struct Controls
     std::atomic<bool> stop{false};
 };
 
-// Clients owned by the existing FxSound session. The worker owns the second
-// render client and releases it before device reinitialization.
+// The existing FxSound session supplies loopback capture and DSP.
 struct Session
 {
     IAudioClient* capture;
     IAudioCaptureClient* packets;
-    IAudioClient* primary;
-    IAudioRenderClient* left;
     DfxDsp& dsp;
     std::atomic<int>& deviceChanged;
     volatile LONG& master;

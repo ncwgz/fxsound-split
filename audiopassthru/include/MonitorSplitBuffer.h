@@ -98,7 +98,7 @@ private:
         }
     }
 
-    static constexpr unsigned toneLength = rate / 2;
+    static constexpr unsigned toneLength = 2 * rate; // Allow sleeping display speakers time to wake.
     static constexpr unsigned size = capacity + rate * maxDelayMs / 1000;
     float sample(unsigned offset, unsigned ch) const
     {
@@ -107,6 +107,28 @@ private:
     std::vector<float> samples;
     unsigned delay[2], head = 0, queued = 0, remaining = 0, tone = 0, testChannel = 0;
     float gain[2];
+};
+
+// Compare each engine's reported padding to the last poll plus submitted frames.
+// A quiet stream has nothing to drain and must never time out.
+class PlaybackProgress
+{
+public:
+    void started(std::uint64_t now) { lastAdvance = now; }
+    bool advanced() const { return seen; }
+
+    bool check(unsigned expected, unsigned actual, std::uint64_t now)
+    {
+        if (actual < expected)
+            seen = true;
+        if (!expected || actual < expected)
+            lastAdvance = now;
+        return now - lastAdvance < 500;
+    }
+
+private:
+    std::uint64_t lastAdvance = 0;
+    bool seen = false;
 };
 
 class Drift

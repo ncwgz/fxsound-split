@@ -670,7 +670,7 @@ void FxSettingsDialog::SplitPane::resized()
 	swap_.setBounds(x + (w - 144) / 2, 366, 144, 28);
 	rows_[1].test.setBounds(x + w - 108, 366, 108, 28);
 	status_.setBounds(x, 402, w, 48);
-	apply_.setBounds(x + w - 110, 460, 110, 30);
+	apply_.setBounds(x + w - 142, 460, 142, 30);
 }
 
 void FxSettingsDialog::SplitPane::visibilityChanged()
@@ -678,10 +678,14 @@ void FxSettingsDialog::SplitPane::visibilityChanged()
 	if (isVisible())
 	{
 		refresh();
-		startTimer(500);
+		startTimer(250);
 	}
 	else
+	{
 		stopTimer();
+		for (auto& row : rows_)
+			row.meter.reset();
+	}
 }
 
 void FxSettingsDialog::SplitPane::refresh()
@@ -693,6 +697,7 @@ void FxSettingsDialog::SplitPane::refresh()
 	{
 		auto& row = rows_[i];
 		const auto& c = config.channels[i];
+		row.meter.reset();
 		row.device.clear(dontSendNotification);
 		int id = 0;
 		for (const auto& device : devices_)
@@ -743,10 +748,16 @@ void FxSettingsDialog::SplitPane::updateStatus()
 	const auto state = FxController::getInstance().splitState();
 	const bool compatible = config.valid() && MonitorSplit::compatible(
 		devices_[rows_[0].device.getSelectedItemIndex()], devices_[rows_[1].device.getSelectedItemIndex()]);
-	apply_.setEnabled(dirty_ && (!config.enabled || compatible));
+	const bool restart = !dirty_ && config.enabled && state != MonitorSplit::State::Off;
+	apply_.setButtonText(restart ? "Restart audio" : "Apply");
+	apply_.setEnabled((dirty_ || restart) && (!config.enabled || compatible));
 	swap_.setEnabled(compatible);
 	for (auto& row : rows_)
-		row.test.setEnabled(!dirty_ && state == MonitorSplit::State::Ready);
+	{
+		row.test.setEnabled(!dirty_ && compatible && state == MonitorSplit::State::Ready);
+		if (!row.test.isEnabled())
+			row.meter.reset();
+	}
 
 	String message;
 	if (!config.enabled)
@@ -761,10 +772,35 @@ void FxSettingsDialog::SplitPane::updateStatus()
 		message = "Same adapter detected. Apply before testing.";
 	else if (state == MonitorSplit::State::Off)
 		message = "Switch on FxSound to start stereo split.";
+	else if (state == MonitorSplit::State::Starting)
+		message = "Checking playback on both monitors...";
 	else if (state == MonitorSplit::State::Failed)
-		message = "Could not open both displays. Check shared mode and 48 kHz stereo. Retrying.";
+		message = "Playback failed or stalled. Check shared mode and 48 kHz stereo. Retrying.";
 	else
-		message = "Ready on one adapter at 48 kHz. Test each side at low volume.";
+	{
+		auto volume = [](int level) -> String
+		{
+			if (level == -2) return "muted";
+			if (level < 0) return "?";
+			return String(level) + "%";
+		};
+		for (int i = 0; i < 2; ++i)
+		{
+			auto& row = rows_[i];
+			if (!row.meter)
+				row.meter = MonitorSplit::meter(config.channels[i].id);
+			const auto levels = row.meter ? row.meter->read() : MonitorSplit::Levels{};
+			message += i == 0 ? "Left    " : "\nRight  ";
+			if (!config.channels[i].volume)
+				message += "Split volume is 0%";
+			else
+			{
+				message += "Windows " + volume(levels.device) + "   App " + volume(levels.session);
+				if (levels.peak >= 0)
+					message += levels.peak > 0.00001f ? "   Signal" : "   Quiet";
+			}
+		}
+	}
 	status_.setText(message, dontSendNotification);
 }
 

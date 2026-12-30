@@ -11,7 +11,7 @@ cl /nologo /EHsc /std:c++17 /W4 /I..\..\audiopassthru\include ..\..\tests\Monito
 if errorlevel 1 goto :failed
 MonitorSplitTests.exe
 if errorlevel 1 goto :failed
-cl /nologo /EHsc /std:c++17 /MT /I..\..\audiopassthru\include ..\..\tests\MonitorSplitCheck.cpp ..\..\audiopassthru\src\AudioPassthru\MonitorSplitDevices.cpp /Fe:FxSound-Split-Check.exe /link ole32.lib uuid.lib
+cl /nologo /EHsc /std:c++17 /MT /I..\..\audiopassthru\include ..\..\tests\MonitorSplitCheck.cpp ..\..\audiopassthru\src\AudioPassthru\MonitorSplitDevices.cpp ..\..\audiopassthru\src\AudioPassthru\MonitorSplitOutputs.cpp /Fe:FxSound-Split-Check.exe /link ole32.lib uuid.lib
 if errorlevel 1 goto :failed
 popd
 if /i "%~1"=="check" exit /b 0

@@ -5,8 +5,8 @@ This experimental fork routes the processed left and right channels to two displ
 ## Check your displays
 
 1. Connect two monitors with built-in speakers to HDMI or DisplayPort ports on the same GPU. In Windows Sound settings, turn on both endpoints, choose stereo at 48,000 Hz and enable shared playback. Start with low volumes.
-2. Run `FxSound-Split-Check.exe` on Windows 10 or 11. The checker lists eligible displays. Enter two compatible numbers in left-to-right order, for example `1 2`. Listen for a short, quiet tone first on the left monitor and then on the right. Enter 0 to exit without playback.
-3. The checker opens one device at a time. It does not change Windows defaults, require FxSound or test simultaneous playback, DSP or clock synchronization.
+2. Run `FxSound-Split-Check.exe` on Windows 10 or 11. The checker lists eligible displays. Enter two compatible numbers in left-to-right order, for example `1 2`. Listen for four quiet tones. The checker plays left and right separately, then left and right with both displays open using the same playback code as the app. Enter 0 to exit without playback.
+3. During the paired test, the checker reports the Windows device and checker session volumes, plus meter peaks on both outputs. Pause other audio first. A peak on the expected side indicates a signal in Windows. Only listening can confirm physical sound. The checker leaves defaults and volume unchanged and works without FxSound.
 
 The audio driver must expose a digital display endpoint, a 48 kHz stereo floating-point shared mix format and a hardware adapter instance starting with HDAUDIO or INTELAUDIO. This checks the Windows mixer format, so a 16-bit or 24-bit physical output may still qualify. Both instance IDs must match. The check deliberately excludes Bluetooth, USB audio, analog outputs and unverified topologies. Some docks, graphics drivers and multi-function GPUs may hide this information or expose different adapter IDs even for displays on one card.
 
@@ -23,11 +23,18 @@ The fork uses a separate FxSound Split settings folder and defaults official upd
 
 ## Configure the pair
 
-Open **Settings → Stereo Split**. Enable the feature, choose each display and select **Apply**. The identifier suffix distinguishes identical monitor names. **Refresh** reloads saved settings and the current device list. Use **Test left** and **Test right** with FxSound powered on. An identification tone briefly replaces program audio after DSP. **Swap monitors** moves the volume and delay with each device. Apply changes before testing again.
+Open **Settings → Stereo Split**. Enable the feature, choose each display and select **Apply**. The identifier suffix distinguishes identical monitor names. **Refresh** reloads saved settings and the current device list. Use **Test left** and **Test right** with FxSound powered on. Each two-second identification tone replaces program audio after DSP. The buttons become available once Windows has consumed frames from both outputs. **Swap monitors** moves the volume and delay with each device. Apply changes before testing again.
 
 Each volume control attenuates the corresponding channel. Windows volume on the FxSound endpoint acts as a shared software master. The monitor hardware controls still apply. If one side arrives earlier, add delay to that side in 1 ms increments, up to 500 ms. Changing settings restarts audio briefly.
 
 While enabled, the main output selector represents the pair. If either endpoint disappears the split renderer stops and retries the saved endpoint IDs about every two seconds. Windows may still switch its own default independently. Disable split mode and apply to resume regular device selection. If a driver update assigns new IDs, refresh and reselect both outputs.
+
+## If only one monitor plays
+
+- Check the two status lines under the test buttons. **Windows** is the display volume and **App** is FxSound's mixer volume on that display. Check for mute or 0% here and on the split sliders. A question mark means that Windows could not report a level.
+- Pause other players. During each test, watch for **Signal** on the intended side. This reads the Windows endpoint meter, which can include other apps. If the meter moves but the monitor is silent, check its own input, mute and speaker controls.
+- Select **Restart audio** to reopen both outputs with the current settings. FxSound also retries automatically if a stream stops consuming queued audio.
+- If needed, quit all FxSound tray instances and run the checker. Compare solo and paired tones. Relaunch the fork normally. If a restart with administrator privileges helped, a normal restart helps isolate whether elevation made a difference.
 
 ## Validation before release
 

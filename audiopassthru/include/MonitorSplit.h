@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,7 +37,23 @@ struct Config
     }
 };
 
-enum class State { Off, Waiting, Ready, Failed };
+enum class State { Off, Waiting, Starting, Ready, Failed };
+
+// Read only from the settings pane or checker. No mixer calls on the audio thread.
+struct Levels
+{
+    int device = -1; // Percent, -1 when unavailable, -2 when muted
+    int session = -1;
+    float peak = -1;
+};
+
+struct Meter
+{
+    virtual ~Meter() = default;
+    virtual Levels read() const = 0;
+};
+
+std::unique_ptr<Meter> meter(const std::wstring& id);
 
 inline bool compatible(const Output& left, const Output& right)
 {

@@ -324,7 +324,13 @@ int PT_DECLSPEC sndDevicesReInit(PT_HANDLE *hp_sndDevices, int i_initType, int *
 				SND_DEVICES_SET_STATUS_AND_RETURN_OK(SND_DEVICES_SET_MUTE_FAILED);
 			}
 
-			if (sndDevicesFinalSetupPlaybackDevice(hp_sndDevices, &resultFlag) != OKAY)
+			if (cast_handle->splitEnabled)
+			{
+				// Only the mix format was needed here. The split worker opens both outputs.
+				SAFE_RELEASE(cast_handle->pAudioClientPlayback);
+				cast_handle->playbackDeviceIsUnavailable = FALSE;
+			}
+			else if (sndDevicesFinalSetupPlaybackDevice(hp_sndDevices, &resultFlag) != OKAY)
 				return(NOT_OKAY);
 
 			if (resultFlag != SND_DEVICES_DEVICE_OPERATION_COMPLETED)
