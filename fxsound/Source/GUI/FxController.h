@@ -94,6 +94,10 @@ public:
     
     bool isPlaybackDeviceAvailable();
 	void checkDeviceChanges();
+	const MonitorSplit::Config& getSplitConfig() const { return split_config_; }
+	bool applySplit(const MonitorSplit::Config& config);
+	MonitorSplit::State splitState() const;
+	void testSplitChannel(int channel);
 
 	void autoSaveModifiedPreset();
 	void savePreset(const String& preset_name=L"");
@@ -278,6 +282,8 @@ private:
 	FxMainWindow* main_window_;
 	FxSystemTrayView* system_tray_view_;
 	AudioPassthru* audio_passthru_;
+	MonitorSplit::Config split_config_;
+	void showSplitOutput();
 	DfxDsp dfx_dsp_;
 	FxSound::Settings settings_;
 	uint32_t device_count_;

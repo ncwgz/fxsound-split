@@ -1,3 +1,11 @@
+# FxSound Split · experimental Windows fork
+
+Use two HDMI or DisplayPort monitors on the same audio adapter as a stereo pair. Open **Settings → Stereo Split** to choose the displays, trim their volume and adjust timing. The feature is off by default.
+
+[Build and test the fork](docs/STEREO_SPLIT.md) · [Original FxSound project](https://github.com/fxsound2/fxsound-app)
+
+The installer and download links below belong to upstream FxSound. They supply the virtual driver. Build this branch for the split feature.
+
 # FxSound
 
 FxSound is a digital audio program built for Windows PC's. The background processing, built on a high-fidelity audio engine, acts as a sort of digital soundcard for your system. This means that your signals will have the clean passthrough when FxSound is active. There are active effects for shaping and boosting your sound's volume, timbre, and equalization included on top of this clean processing, allowing you to customize and enhance your sound.

@@ -124,6 +124,32 @@ private:
 		juce::Rectangle<float> output_preference_bounds_;
 	};
 
+	class SplitPane : public SettingsPane, private Timer
+	{
+	public:
+		SplitPane();
+		void resized() override;
+		void visibilityChanged() override;
+	private:
+		void refresh();
+		void timerCallback() override;
+		void updateStatus();
+		void apply();
+		MonitorSplit::Config draft() const;
+		ToggleButton enabled_{ "Enable stereo split" };
+		TextButton refresh_{ "Refresh" }, swap_{ "Swap monitors" }, apply_{ "Apply" };
+		Label hint_, status_;
+		struct Row
+		{
+			Label title, volumeLabel, delayLabel;
+			ComboBox device;
+			Slider volume, delay;
+			TextButton test{ "Test" };
+		} rows_[2];
+		std::vector<MonitorSplit::Output> devices_;
+		bool dirty_ = false;
+	};
+
 	class GeneralSettingsPane : public SettingsPane
 	{
 	public:
@@ -207,10 +233,12 @@ private:
 		static constexpr int SEPARATOR_X = 152;
 
 		std::unique_ptr<SettingsButton> audio_button_;
+		std::unique_ptr<SettingsButton> split_button_;
 		std::unique_ptr<SettingsButton> general_button_;
 		std::unique_ptr<SettingsButton> help_button_;
 
 		AudioSettingsPane audio_settings_pane_;
+		SplitPane split_pane_;
 		GeneralSettingsPane general_settings_pane_;
 		HelpSettingsPane help_settings_pane_;
 	};

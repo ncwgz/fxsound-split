@@ -195,7 +195,7 @@ FxController::FxController() : message_window_(L"FxSoundHotkeys", (WNDPROC)event
 	always_on_top_ = settings_.getBool("always_on_top");
 	hide_help_tooltips_ = settings_.getBool("hide_help_tooltips");
 	hide_notifications_ = settings_.getBool("hide_notifications");
-	auto_updates_ = settings_.getBool("automatic_updates", true);
+	auto_updates_ = settings_.getBool("automatic_updates", false);
 	max_user_presets_ = settings_.getInt("max_user_presets");
 	if (max_user_presets_ < 10 || max_user_presets_ > 120)
 	{
@@ -737,6 +737,17 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 		}
 
 		audio_passthru_->setDspProcessingModule(&dfx_dsp_);
+		for (int i = 0; i < 2; ++i)
+		{
+			const String key = i == 0 ? "split_left_" : "split_right_";
+			auto& c = split_config_.channels[i];
+			c.id = settings_.getString(key + "id").toWideCharPointer();
+			c.volume = jlimit(0, 100, settings_.getInt(key + "volume", 100));
+			c.delayMs = jlimit(0, MonitorSplit::maxDelayMs, settings_.getInt(key + "delay"));
+		}
+		split_config_.enabled = settings_.getBool("split_enabled") && split_config_.valid();
+		if (split_config_.enabled && !audio_passthru_->configureSplit(split_config_))
+			split_config_.enabled = false;
 		output_devices_ = audio_passthru_->getSoundDevices(false);
 		initOutputs(output_devices_);
 
@@ -1120,8 +1131,62 @@ bool FxController::setPreset(int selected_index, bool notify)
 	return true;
 }
 
+void FxController::showSplitOutput()
+{
+	SoundDevice pair{};
+	pair.deviceFriendlyName = L"Stereo Split (HDMI / DP)";
+	pair.deviceNumChannel = 2;
+	pair.pwszID = split_config_.channels[0].id;
+	pair.isActive = true;
+	FxModel::getModel().initOutputs({ pair });
+	FxModel::getModel().setSelectedOutput(pair);
+}
+
+bool FxController::applySplit(const MonitorSplit::Config& config)
+{
+	ScopedLock guard(lock_);
+	if (!audio_passthru_->configureSplit(config))
+		return false;
+
+	clearOutputRestore();
+	split_config_ = config;
+	for (int i = 0; i < 2; ++i)
+	{
+		const String key = i == 0 ? "split_left_" : "split_right_";
+		const auto& c = config.channels[i];
+		settings_.setString(key + "id", c.id.c_str());
+		settings_.setInt(key + "volume", c.volume);
+		settings_.setInt(key + "delay", c.delayMs);
+	}
+	settings_.setBool("split_enabled", config.enabled);
+	if (config.enabled)
+	{
+		audio_passthru_->mute(system_sleeping_);
+		showSplitOutput();
+	}
+	else
+	{
+		output_devices_ = audio_passthru_->getSoundDevices(false);
+		initOutputs(output_devices_);
+	}
+	return true;
+}
+
+MonitorSplit::State FxController::splitState() const
+{
+	return isTimerRunning() ? audio_passthru_->splitState() : MonitorSplit::State::Off;
+}
+
+void FxController::testSplitChannel(int channel)
+{
+	if (isTimerRunning())
+		audio_passthru_->testSplitChannel(channel);
+}
+
 void FxController::setOutput(const String output_device_id, bool notify)
 {
+	if (split_config_.enabled)
+		return;
 	std::vector<SoundDevice> sound_devices = audio_passthru_->getSoundDevices();
 
 	bool output_found = false;
@@ -1560,6 +1625,12 @@ void FxController::initOutputs(std::vector<SoundDevice>& sound_devices)
 
 	sortByDeviceConfigPriority(active_output_devices_);
 
+	if (split_config_.enabled)
+	{
+		showSplitOutput();
+		return;
+	}
+
 	// If output is not set previously, use the system default output.
 	if (getOutputName().isEmpty() && default_output.deviceFriendlyName.size() > 0)
 	{
@@ -1797,7 +1868,9 @@ void FxController::syncPlaybackAvailability()
 		return;
 	}
 
-	auto available = audio_passthru_->isPlaybackDeviceAvailable();
+	const bool available = split_config_.enabled
+		? splitState() == MonitorSplit::State::Ready
+		: audio_passthru_->isPlaybackDeviceAvailable();
 	if (available != playback_device_available_)
 	{
 		playback_device_available_ = available;
@@ -2313,6 +2386,9 @@ void FxController::onSoundDeviceChange(bool processing)
 		return; // Ignore device changes on another user session
 
 	ScopedLock auto_lock(lock_);
+	// Output priorities and automatic HDMI failover apply only to a single output.
+	if (split_config_.enabled)
+		return;
 
 	if (isTimerRunning())
 	{
@@ -2796,6 +2872,8 @@ int FxController::compareOutputDevicePriority(const String& output_device_name1,
 
 void FxController::refreshOutputList()
 {
+	if (split_config_.enabled)
+		return;
 	sortByDeviceConfigPriority(active_output_devices_);
 	FxModel::getModel().initOutputs(active_output_devices_);
 	FxModel::getModel().setSelectedOutput(FxModel::getModel().getSelectedOutput());

@@ -27,7 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 namespace FxSound
 {
 	constexpr wchar_t APPLICATION_NAME[] = L"FxSound";
-	constexpr wchar_t SETTINGS_FOLDER[] = L"FxSound";
+	constexpr wchar_t SETTINGS_FOLDER[] = L"FxSound Split";
 	constexpr wchar_t SETTINGS_EXTN[] = L"settings";
 	constexpr wchar_t SECURE_EXTN[] = L"secure";
 

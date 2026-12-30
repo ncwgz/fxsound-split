@@ -95,6 +95,12 @@ FxSettingsDialog::SettingsComponent::SettingsComponent()
 	audio_button_->setImage(Drawable::createFromImageData(BinaryData::speaker_svg, BinaryData::speaker_svgSize).get());
 	audio_button_->addListener(this);
 
+	split_button_ = std::make_unique<SettingsButton>("Stereo Split");
+	split_button_->setImage(Drawable::createFromImageData(BinaryData::speaker_svg, BinaryData::speaker_svgSize).get());
+	split_button_->addListener(this);
+	addAndMakeVisible(split_button_.get());
+	addChildComponent(split_pane_);
+
 
 	general_button_ = std::make_unique<SettingsButton>("General");
 	general_button_->setToggleState(false, NotificationType::dontSendNotification);
@@ -120,47 +126,28 @@ FxSettingsDialog::SettingsComponent::SettingsComponent()
 void FxSettingsDialog::SettingsComponent::resized()
 {
 	audio_button_->setBounds(BUTTON_X, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT);
-	general_button_->setBounds(BUTTON_X, audio_button_->getBottom() + 20, BUTTON_WIDTH, BUTTON_HEIGHT);
+	split_button_->setBounds(BUTTON_X, audio_button_->getBottom() + 20, BUTTON_WIDTH, BUTTON_HEIGHT);
+	general_button_->setBounds(BUTTON_X, split_button_->getBottom() + 20, BUTTON_WIDTH, BUTTON_HEIGHT);
 	help_button_->setBounds(BUTTON_X, general_button_->getBottom() + 20, BUTTON_WIDTH, BUTTON_HEIGHT);
 
 	juce::Rectangle<int> pane_rect(SEPARATOR_X + 1, 1, getWidth() - SEPARATOR_X + 1, getHeight() - 1);
 	audio_settings_pane_.setBounds(pane_rect);
+	split_pane_.setBounds(pane_rect);
 	general_settings_pane_.setBounds(pane_rect);
 	help_settings_pane_.setBounds(pane_rect);
 }
 
-void  FxSettingsDialog::SettingsComponent::buttonClicked(Button* button)
+void FxSettingsDialog::SettingsComponent::buttonClicked(Button* button)
 {
-	if (button == audio_button_.get())
+	auto select = [button](SettingsButton* tab, Component& pane)
 	{
-		button->setToggleState(true, NotificationType::dontSendNotification);
-		general_button_->setToggleState(false, NotificationType::dontSendNotification);
-		help_button_->setToggleState(false, NotificationType::dontSendNotification);
-
-		audio_settings_pane_.setVisible(true);
-		general_settings_pane_.setVisible(false);
-		help_settings_pane_.setVisible(false);
-	}
-	else if (button == general_button_.get())
-	{
-		button->setToggleState(true, NotificationType::dontSendNotification);
-		audio_button_->setToggleState(false, NotificationType::dontSendNotification);
-		help_button_->setToggleState(false, NotificationType::dontSendNotification);
-
-		general_settings_pane_.setVisible(true);
-		audio_settings_pane_.setVisible(false);
-		help_settings_pane_.setVisible(false);
-	}
-	else if (button == help_button_.get())
-	{
-		button->setToggleState(true, NotificationType::dontSendNotification);
-		audio_button_->setToggleState(false, NotificationType::dontSendNotification);
-		general_button_->setToggleState(false, NotificationType::dontSendNotification);
-
-		help_settings_pane_.setVisible(true);
-		audio_settings_pane_.setVisible(false);
-		general_settings_pane_.setVisible(false);
-	}
+		tab->setToggleState(button == tab, dontSendNotification);
+		pane.setVisible(button == tab);
+	};
+	select(audio_button_.get(), audio_settings_pane_);
+	select(split_button_.get(), split_pane_);
+	select(general_button_.get(), general_settings_pane_);
+	select(help_button_.get(), help_settings_pane_);
 }
 
 FxSettingsDialog::SettingsPane::SettingsPane(String name)
@@ -598,4 +585,203 @@ void FxSettingsDialog::HelpSettingsPane::setText()
     helpcenter_link_.setButtonText(TRANS("Help center"));        
     feedback_link_.setButtonText(TRANS("Feedback"));
 	auto_updates_toggle_.setButtonText(TRANS("Automatic updates"));;
+}
+
+FxSettingsDialog::SplitPane::SplitPane() : SettingsPane("Stereo Split")
+{
+	auto changed = [this] { dirty_ = true; updateStatus(); };
+	enabled_.onClick = changed;
+	hint_.setText("Choose two 48 kHz stereo displays on one GPU.", dontSendNotification);
+	addAndMakeVisible(enabled_);
+	addAndMakeVisible(hint_);
+	addAndMakeVisible(status_);
+	addAndMakeVisible(refresh_);
+	addAndMakeVisible(swap_);
+	addAndMakeVisible(apply_);
+
+	for (int i = 0; i < 2; ++i)
+	{
+		auto& row = rows_[i];
+		const String side = i == 0 ? "Left" : "Right";
+		row.title.setText(side, dontSendNotification);
+		row.volumeLabel.setText("Volume", dontSendNotification);
+		row.delayLabel.setText("Delay", dontSendNotification);
+		row.device.setName(side + " monitor");
+		row.device.setTextWhenNothingSelected("Choose HDMI / DisplayPort output");
+		row.device.onChange = changed;
+		row.test.setButtonText("Test " + side.toLowerCase());
+		row.test.onClick = [i] { FxController::getInstance().testSplitChannel(i); };
+		for (auto* slider : { &row.volume, &row.delay })
+		{
+			slider->setSliderStyle(Slider::LinearHorizontal);
+			slider->setTextBoxStyle(Slider::TextBoxRight, false, 66, 24);
+			slider->onValueChange = changed;
+			addAndMakeVisible(*slider);
+		}
+		row.volume.setName(side + " volume");
+		row.volume.setRange(0, 100, 1);
+		row.volume.setTextValueSuffix(" %");
+		row.delay.setName(side + " delay");
+		row.delay.setRange(0, MonitorSplit::maxDelayMs, 1);
+		row.delay.setTextValueSuffix(" ms");
+		addAndMakeVisible(row.title);
+		addAndMakeVisible(row.device);
+		addAndMakeVisible(row.volumeLabel);
+		addAndMakeVisible(row.delayLabel);
+		addAndMakeVisible(row.test);
+	}
+
+	swap_.onClick = [this, changed]
+	{
+		auto a = rows_[0].device.getSelectedId();
+		rows_[0].device.setSelectedId(rows_[1].device.getSelectedId(), dontSendNotification);
+		rows_[1].device.setSelectedId(a, dontSendNotification);
+		for (auto member : { &Row::volume, &Row::delay })
+		{
+			auto value = (rows_[0].*member).getValue();
+			(rows_[0].*member).setValue((rows_[1].*member).getValue(), dontSendNotification);
+			(rows_[1].*member).setValue(value, dontSendNotification);
+		}
+		changed();
+	};
+	refresh_.onClick = [this] { refresh(); };
+	apply_.onClick = [this] { apply(); };
+}
+
+void FxSettingsDialog::SplitPane::resized()
+{
+	const int x = X_MARGIN, w = getWidth() - 2 * x;
+	title_.setBounds(x, Y_MARGIN, w, TITLE_HEIGHT);
+	enabled_.setBounds(x, 39, w - 100, 28);
+	refresh_.setBounds(x + w - 90, 39, 90, 28);
+	hint_.setBounds(x, 70, w, 24);
+	for (int i = 0; i < 2; ++i)
+	{
+		const int y = 104 + i * 134;
+		auto& row = rows_[i];
+		row.title.setBounds(x, y, 72, 28);
+		row.device.setBounds(x + 76, y, w - 76, 28);
+		row.volumeLabel.setBounds(x, y + 36, 72, 28);
+		row.volume.setBounds(x + 76, y + 36, w - 76, 28);
+		row.delayLabel.setBounds(x, y + 70, 72, 28);
+		row.delay.setBounds(x + 76, y + 70, w - 76, 28);
+	}
+	rows_[0].test.setBounds(x, 366, 108, 28);
+	swap_.setBounds(x + (w - 144) / 2, 366, 144, 28);
+	rows_[1].test.setBounds(x + w - 108, 366, 108, 28);
+	status_.setBounds(x, 402, w, 48);
+	apply_.setBounds(x + w - 110, 460, 110, 30);
+}
+
+void FxSettingsDialog::SplitPane::visibilityChanged()
+{
+	if (isVisible())
+	{
+		refresh();
+		startTimer(500);
+	}
+	else
+		stopTimer();
+}
+
+void FxSettingsDialog::SplitPane::refresh()
+{
+	const auto& config = FxController::getInstance().getSplitConfig();
+	enabled_.setToggleState(config.enabled, dontSendNotification);
+	devices_ = MonitorSplit::enumerate();
+	for (int i = 0; i < 2; ++i)
+	{
+		auto& row = rows_[i];
+		const auto& c = config.channels[i];
+		row.device.clear(dontSendNotification);
+		int id = 0;
+		for (const auto& device : devices_)
+		{
+			++id;
+			// Endpoint suffix disambiguates identical monitors.
+			const String suffix = String(device.id.c_str()).replace("}", "").substring(
+				jmax(0, int(device.id.size()) - 8));
+			row.device.addItem(String(device.name.c_str()) + " (" + suffix + ")", id);
+			if (device.id == c.id)
+				row.device.setSelectedId(id, dontSendNotification);
+		}
+		row.volume.setValue(c.volume, dontSendNotification);
+		row.delay.setValue(c.delayMs, dontSendNotification);
+	}
+	dirty_ = false;
+	updateStatus();
+}
+
+MonitorSplit::Config FxSettingsDialog::SplitPane::draft() const
+{
+	MonitorSplit::Config config;
+	config.enabled = enabled_.getToggleState();
+	for (int i = 0; i < 2; ++i)
+	{
+		const auto& row = rows_[i];
+		const int index = row.device.getSelectedItemIndex();
+		auto& c = config.channels[i];
+		if (index >= 0)
+			c.id = devices_[index].id;
+		c.volume = int(row.volume.getValue());
+		c.delayMs = int(row.delay.getValue());
+	}
+	return config;
+}
+
+void FxSettingsDialog::SplitPane::timerCallback()
+{
+	if (!dirty_ && FxController::getInstance().splitState() == MonitorSplit::State::Ready && !draft().valid())
+		refresh();
+	else
+		updateStatus();
+}
+
+void FxSettingsDialog::SplitPane::updateStatus()
+{
+	const auto config = draft();
+	const auto state = FxController::getInstance().splitState();
+	const bool compatible = config.valid() && MonitorSplit::compatible(
+		devices_[rows_[0].device.getSelectedItemIndex()], devices_[rows_[1].device.getSelectedItemIndex()]);
+	apply_.setEnabled(dirty_ && (!config.enabled || compatible));
+	swap_.setEnabled(compatible);
+	for (auto& row : rows_)
+		row.test.setEnabled(!dirty_ && state == MonitorSplit::State::Ready);
+
+	String message;
+	if (!config.enabled)
+		message = dirty_ ? "Apply to return to single-device playback." : "Single-device playback is selected.";
+	else if (!dirty_ && state == MonitorSplit::State::Waiting)
+		message = "Waiting for both saved displays. Reconnect them or disable split mode.";
+	else if (!config.valid())
+		message = "Choose two different monitors. Refresh after changing Windows audio formats.";
+	else if (!compatible)
+		message = "Both displays must share one audio adapter.";
+	else if (dirty_)
+		message = "Same adapter detected. Apply before testing.";
+	else if (state == MonitorSplit::State::Off)
+		message = "Switch on FxSound to start stereo split.";
+	else if (state == MonitorSplit::State::Failed)
+		message = "Could not open both displays. Check shared mode and 48 kHz stereo. Retrying.";
+	else
+		message = "Ready on one adapter at 48 kHz. Test each side at low volume.";
+	status_.setText(message, dontSendNotification);
+}
+
+void FxSettingsDialog::SplitPane::apply()
+{
+	auto config = draft();
+	auto& controller = FxController::getInstance();
+	if (!config.enabled && !config.valid())
+	{
+		config = controller.getSplitConfig();
+		config.enabled = false;
+	}
+	if (!controller.applySplit(config))
+	{
+		status_.setText("Could not switch outputs. Try again.", dontSendNotification);
+		return;
+	}
+	dirty_ = false;
+	updateStatus();
 }
