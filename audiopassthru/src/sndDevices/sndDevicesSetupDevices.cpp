@@ -327,14 +327,14 @@ int PT_DECLSPEC sndDevicesInitialSetupPlaybackDevice(PT_HANDLE *hp_sndDevices, i
 			wchar_t *playbackDeviceID = cast_handle->pwszID[cast_handle->playbackDeviceNum];
 			BOOL playbackMuteSetting;
 
-			if( cast_handle->playbackSettingsAreSaved && (wcscmp(cast_handle->savedPlaybackDeviceID, playbackDeviceID) != 0) )
+			if (cast_handle->playbackSettingsAreSaved && (cast_handle->splitEnabled || wcscmp(cast_handle->savedPlaybackDeviceID, playbackDeviceID) != 0))
 			{
 				// Switching away, so put the device's own mute setting back.
 				sndDevices_RestoreSavedPlaybackDeviceSettings(cast_handle);
 				cast_handle->playbackSettingsAreSaved = FALSE;
 			}
 
-			if( !cast_handle->playbackSettingsAreSaved )
+			if (!cast_handle->splitEnabled && !cast_handle->playbackSettingsAreSaved)
 			{
 				if( SUCCEEDED(cast_handle->pEndptVolPlayback->GetMute(&playbackMuteSetting)) )
 				{
@@ -439,7 +439,14 @@ int PT_DECLSPEC sndDevicesFinalSetupPlaybackDevice(PT_HANDLE *hp_sndDevices, int
 
 	cast_handle->playbackDeviceIsUnavailable = FALSE;
 
-	if (cast_handle->pAudioClientPlayback->IsFormatSupported(AUDCLNT_SHAREMODE_SHARED, pwfx, &pClosestMatch) == S_FALSE && pClosestMatch != NULL)
+	if (cast_handle->splitEnabled)
+	{
+		// A closest-match fallback could change the sample stride under the splitter.
+		hr = cast_handle->pAudioClientPlayback->Initialize(AUDCLNT_SHAREMODE_SHARED, StreamFlags,
+			cast_handle->hnsRequestedDurationPlayback, 0, pwfx, NULL);
+		CoTaskMemFree(pwfx);
+	}
+	else if (cast_handle->pAudioClientPlayback->IsFormatSupported(AUDCLNT_SHAREMODE_SHARED, pwfx, &pClosestMatch) == S_FALSE && pClosestMatch != NULL)
 	{
 		// Format is known to be unsupported — skip trying pwfx and go straight to closest match.
 		CoTaskMemFree(pwfx);

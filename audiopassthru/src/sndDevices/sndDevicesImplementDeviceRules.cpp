@@ -288,6 +288,19 @@ int PT_DECLSPEC sndDevicesImplementDeviceRules(PT_HANDLE *hp_sndDevices, int *ip
 	}
 
 PlaybackDeviceIsSelected:  // Label to jump to when the playback device num has been determined.
+	if (cast_handle->splitEnabled)
+	{
+		// Never silently reroute a split channel to a newly connected device.
+		if (sndDevices_UtilsGetIndexFromID(hp_sndDevices, cast_handle->splitPrimary, &deviceIndex) != OKAY ||
+			deviceIndex < 0 || deviceIndex >= cast_handle->totalNumDevices ||
+			cast_handle->deviceState[deviceIndex] != DEVICE_STATE_ACTIVE)
+		{
+			*ip_resultFlag = SND_DEVICES_NO_VALID_PLAYBACK_DEVICE;
+			return OKAY;
+		}
+		cast_handle->playbackDeviceNum = deviceIndex;
+	}
+
 	if (SND_DEVICES_MONO_BUG_SKIP_MONO_DEVICES)
 	{
 		// Check if selected playback device is a mono device. If so, try to revert back to the most recent

@@ -192,6 +192,12 @@
     <ClCompile Include="src\AudioPassthru\AudioPassthru.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\AudioPassthru\MonitorSplitDevices.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AudioPassthru\MonitorSplitRenderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\AudioPassthru\AudioPassthruPrivate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -220,6 +226,18 @@
     </ClInclude>
     <ClInclude Include="include\sndDevices.h">
       <Filter>Header Files\ptutil</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MonitorSplit.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MonitorSplitDevices.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MonitorSplitRenderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MonitorSplitBuffer.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\u_AudioPassthru.h">
       <Filter>Header Files</Filter>

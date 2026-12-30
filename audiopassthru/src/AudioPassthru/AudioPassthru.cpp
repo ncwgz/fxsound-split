@@ -93,6 +93,22 @@ void AudioPassthru::mute(bool mute)
 	data_->mute(mute);
 }
 
+bool AudioPassthru::configureSplit(const MonitorSplit::Config& config)
+{
+	return data_->configureSplit(config);
+}
+
+MonitorSplit::State AudioPassthru::splitState() const
+{
+	return data_->splitState();
+}
+
+void AudioPassthru::testSplitChannel(int channel)
+{
+	if ((channel == 0 || channel == 1) && splitState() == MonitorSplit::State::Ready)
+		data_->testSplitChannel(channel);
+}
+
 void AudioPassthru::registerCallback(AudioPassthruCallback* callback)
 {
 	data_->registerCallback(callback);

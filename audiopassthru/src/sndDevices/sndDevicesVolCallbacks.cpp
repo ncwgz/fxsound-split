@@ -114,6 +114,12 @@ HRESULT STDMETHODCALLTYPE CsndDevicesAudioEndpointVolumeCallbackCapture::OnNotif
 		return E_INVALIDARG;
 	}
 
+	if (cast_handle->splitEnabled)
+	{
+		InterlockedExchange(&cast_handle->splitMaster, pNotify->bMuted ? 0 : LONG(pNotify->fMasterVolume * 10000));
+		return S_OK;
+	}
+
 	// Ignore any callbacks caused by our own volume setting calls in this app.
 	if( pNotify->guidEventContext != cast_handle->guidThisApplication )
 	{
@@ -221,6 +227,9 @@ HRESULT STDMETHODCALLTYPE CsndDevicesAudioEndpointVolumeCallbackPlayback::OnNoti
 	{
 		return E_INVALIDARG;
 	}
+
+	if (cast_handle->splitEnabled)
+		return S_OK;
 
 	// Ignore any callbacks caused by our own volume setting calls in this app.
 	if( pNotify->guidEventContext != cast_handle->guidThisApplication )

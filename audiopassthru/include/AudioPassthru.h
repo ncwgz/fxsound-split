@@ -28,6 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <Mmdeviceapi.h>
 #include <vector> 
 #include "DfxDsp.h"
+#include "MonitorSplit.h"
 
 struct SoundDevice {
 	IMMDevice *pAllDevices = NULL; // Object pointers for each device.
@@ -66,6 +67,9 @@ public:
 	~AudioPassthru();
 	int init();
 	void mute(bool mute);
+	bool configureSplit(const MonitorSplit::Config& config);
+	MonitorSplit::State splitState() const;
+	void testSplitChannel(int channel);
 	std::vector<SoundDevice> getSoundDevices(bool active_devices = true);
 	int setBufferLength(int i_buffer_length_msecs);
 	int processTimer();

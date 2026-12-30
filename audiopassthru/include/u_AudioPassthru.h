@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <windows.h>
 #endif //WIN32
 #include "AudioPassthru.h"
+#include "MonitorSplitRenderer.h"
 #include "sndDevices.h"
 #include <Mmdeviceapi.h>
 #include <vector> 
@@ -40,6 +41,9 @@ public:
 	~AudioPassthruPrivate();
 	int init();
 	void mute(bool mute);
+	bool configureSplit(const MonitorSplit::Config& config);
+	MonitorSplit::State splitState() const { return splitControls_.state.load(); }
+	void testSplitChannel(int channel) { splitControls_.testChannel = channel; }
 	std::vector<SoundDevice> getSoundDevices(bool active_devices = true);
 	int killProcessingThread(int *ip_timed_out);
 	int setBufferLength(int i_buffer_length_msecs);
@@ -63,12 +67,14 @@ private:
 	/* Processing Thread Info */
 	HANDLE hProcessingThread_;
 	DWORD ProcessingThreadID_;
-	int i_kill_processing_thread_; /* Flag set from the outside telling processing thread to end */
+	std::atomic<int> i_kill_processing_thread_; /* Flag set from the outside telling processing thread to end */
 	wchar_t wcp_playback_device_guid_[PT_MAX_GENERIC_STRLEN];
 	bool b_no_valid_snd_device_dialog_shown_; /* Flag stating whether we have shown the user a message to select a valid snd device.  We only want it shown once per session. */
 	int debug_;
 	std::vector<SoundDevice> sound_devices_;
-	bool mute_;
+	MonitorSplit::Config split_;
+	MonitorSplit::Controls splitControls_;
+	ULONGLONG nextSplitAttempt_ = 0;
 	DfxDsp *p_dfx_dsp_;
 	static AudioPassthruCallback *s_callback_;
 };

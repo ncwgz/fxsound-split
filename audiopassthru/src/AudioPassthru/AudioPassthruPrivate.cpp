@@ -286,7 +286,9 @@ int AudioPassthruPrivate::killProcessingThread(int *ip_timed_out)
 	if (b_need_to_kill_thread)
 	{
 		// Stop capture.  This will cause sndDevicesDoCapture() to exit and then the thread will die.
-		if (sndDevicesStartStopCapture(hp_sndDevices_, SND_DEVICES_STOP_CAPTURE) != OKAY)
+		if (split_.enabled)
+			splitControls_.stop = true;
+		else if (sndDevicesStartStopCapture(hp_sndDevices_, SND_DEVICES_STOP_CAPTURE) != OKAY)
 			return(NOT_OKAY);
 
 		i_kill_processing_thread_ = IS_TRUE;
@@ -346,6 +348,24 @@ int AudioPassthruPrivate::setBufferLength(int i_buffer_length_msecs)
 	return(OKAY);
 }
 
+bool AudioPassthruPrivate::configureSplit(const MonitorSplit::Config& config)
+{
+	if (config.enabled && (!config.valid() || config.channels[0].id.size() >= PT_MAX_GENERIC_STRLEN))
+		return false;
+
+	// Change the immutable worker configuration only after it has stopped.
+	int timedOut;
+	if (killProcessingThread(&timedOut) != OKAY || timedOut)
+		return false;
+	split_ = config;
+	nextSplitAttempt_ = 0;
+	splitControls_.testChannel = -1;
+	splitControls_.state = config.enabled ? MonitorSplit::State::Waiting : MonitorSplit::State::Off;
+	s_sndDevices_.splitEnabled = config.enabled;
+	wcscpy_s(s_sndDevices_.splitPrimary, config.enabled ? config.channels[0].id.c_str() : L"");
+	return true;
+}
+
 /*
 * FUNCTION: processTimer()
 * DESCRIPTION:
@@ -374,7 +394,7 @@ int AudioPassthruPrivate::processTimer()
 	{
 		// Playback device was unavailable on the last attempt. Wait for onDeviceChange() to
 		// clear playbackDeviceIsUnavailable before retrying, to avoid hammering sndDevicesReInit.
-		if (!s_sndDevices_.playbackDeviceIsUnavailable)
+		if (split_.enabled || !s_sndDevices_.playbackDeviceIsUnavailable)
 			hProcessingThread_ = NULL;  // flag cleared — allow retry on next tick
 	}
 	else
@@ -390,6 +410,27 @@ int AudioPassthruPrivate::processTimer()
 
 	if (b_need_to_start_thread)
 	{
+		if (split_.enabled)
+		{
+			// Retry even if Windows never delivers a hotplug callback after sleep.
+			if (GetTickCount64() < nextSplitAttempt_)
+				return OKAY;
+			nextSplitAttempt_ = GetTickCount64() + 2000;
+			MonitorSplit::Output pair[2];
+			for (const auto& device : MonitorSplit::enumerate())
+				for (int i = 0; i < 2; ++i)
+					if (device.id == split_.channels[i].id)
+						pair[i] = device;
+			if (!MonitorSplit::compatible(pair[0], pair[1]))
+			{
+				splitControls_.state = MonitorSplit::State::Waiting;
+				return OKAY;
+			}
+			splitControls_.state = MonitorSplit::State::Failed;
+			splitControls_.stop = false;
+			splitControls_.testChannel = -1;
+		}
+
 		/* Initialize flag which can be set by the outside telling thread to end */
 		i_kill_processing_thread_ = IS_FALSE;
 
@@ -483,6 +524,19 @@ DWORD AudioPassthruPrivate::threadWorker(void)
 	int resultFlag;
 	DWORD setReturn;
 
+	if (split_.enabled)
+	{
+		auto& h = s_sndDevices_;
+		const int index = h.playbackDeviceNum;
+		const bool ok = index >= 0 && index < h.totalNumDevices &&
+			split_.channels[0].id == h.pwszID[index] &&
+			MonitorSplit::run(split_, { h.pAudioClientCapture, h.pAudioCaptureLoopback,
+				h.pAudioClientPlayback, h.pAudioClientPlaybackRender, *p_dfx_dsp_,
+				h.stopAudioCaptureAndPlaybackLoop, h.splitMaster, h.hnsRequestedDurationPlayback }, splitControls_);
+		splitControls_.state = ok ? MonitorSplit::State::Waiting : MonitorSplit::State::Failed;
+		return ok ? OKAY : NOT_OKAY;
+	}
+
 	// Raise the priority of this tread to improve performance. GetCurrentThread() is a call that
 	// returns the current thread ID from within the thread itself.
 	// A return of 0 means set failed. Not sure what option to use, MS doc is confusing, THREAD_PRIORITY_HIGHEST is another option.
@@ -561,7 +615,7 @@ DWORD AudioPassthruPrivate::threadWorker(void)
 		* NOTE: This needs to outside of the if block so that unplayed buffers can still be played.
 		*       It is okay to call this even when all buffers have already been played.
 		*/
-		if (!mute_)
+		if (!splitControls_.muted)
 		{
 			if (sndDevicesDoPlayback(hp_sndDevices_, &resultFlag) != OKAY)
 				return(NOT_OKAY);
@@ -603,7 +657,7 @@ DWORD WINAPI AudioPassthruPrivate::processingThread(LPVOID lpParam)
 
 void AudioPassthruPrivate::mute(bool mute)
 {
-	mute_ = mute;
+	splitControls_.muted = mute;
 }
 
 void AudioPassthruPrivate::registerCallback(AudioPassthruCallback* callback)
@@ -635,6 +689,13 @@ bool AudioPassthruPrivate::checkDeviceChanges()
 
 void AudioPassthruPrivate::restoreDefaultPlaybackDevice()
 {
+	if (split_.enabled)
+	{
+		int timedOut;
+		killProcessingThread(&timedOut);
+		nextSplitAttempt_ = 0;
+	}
+
 	int i_resultFlag;
 	/* Change the default soundcard to not be the DFX virtual one but instead the proper real one */
 	if (sndDevicesRestoreDefaultDevice(hp_sndDevices_, &i_resultFlag) != OKAY)
