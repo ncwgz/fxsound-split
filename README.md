@@ -2,9 +2,9 @@
 
 Use two HDMI or DisplayPort monitors on the same audio adapter as a stereo pair. Open **Settings → Stereo Split** to choose the displays, trim their volume and adjust timing. The feature is off by default.
 
-[Build and test the fork](docs/STEREO_SPLIT.md) · [Original FxSound project](https://github.com/fxsound2/fxsound-app)
+[Windows builds](https://github.com/ncwgz/fxsound-split/actions/workflows/build-windows.yml) · [Releases](https://github.com/ncwgz/fxsound-split/releases) · [Build and test the fork](docs/STEREO_SPLIT.md) · [Original FxSound project](https://github.com/fxsound2/fxsound-app)
 
-The installer and download links below belong to upstream FxSound. They supply the virtual driver. Build this branch for the split feature.
+The installer and download links below belong to upstream FxSound. They supply the virtual driver. Use a build of this branch for the split feature.
 
 # FxSound
 

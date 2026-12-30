@@ -43,3 +43,20 @@ The portable tests also run on Linux with the following commands.
 g++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -Iaudiopassthru/include tests/MonitorSplitTests.cpp -o /tmp/monitor-tests
 /tmp/monitor-tests
 ```
+
+## Windows builds and releases
+
+[GitHub Actions](https://github.com/ncwgz/fxsound-split/actions/workflows/build-windows.yml) runs the routing tests and builds both Windows x64 executables on branch pushes and pull requests. Open a successful run and download the **fxsound-split-windows-x64** artifact. Extract the artifact first, then extract **FxSound-Split-windows-x64.zip** with its Factsoft directory intact. The separate checker is also included inside that ZIP. The binaries are unsigned. The audio driver and installer are distributed separately by FxSound.
+
+A maintainer can publish a build by pushing a new version tag on a tested commit that contains both workflows. Until the feature lands on the default branch, use the feature branch. The following example publishes a public prerelease. Replace the example tag with a new version each time.
+
+```sh
+git switch feature/monitor-stereo-split
+git pull --ff-only origin feature/monitor-stereo-split
+git tag -a v0.1.0-alpha.1 -m "FxSound Split v0.1.0-alpha.1"
+git push origin refs/tags/v0.1.0-alpha.1
+```
+
+Tags such as `v0.1.0` publish a stable release. Tags with a suffix such as `-alpha.1` publish a prerelease. Ordinary branch builds never publish. Manual build dispatch becomes available when the build workflow is on the default branch.
+
+The release workflow rebuilds the tagged commit using the same read-only build job. A separate job checks the SHA-256 manifest and the current tag target, then uses GitHub's built-in token to create the [release](https://github.com/ncwgz/fxsound-split/releases). It does not replace an existing release. Verify a downloaded ZIP in PowerShell with `Get-FileHash .\FxSound-Split-windows-x64.zip -Algorithm SHA256` and compare the result with `SHA256SUMS.txt`. Hardware playback remains a manual check.
