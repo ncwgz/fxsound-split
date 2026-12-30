@@ -1,0 +1,68 @@
+name: Publish FxSound Split release
+
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate version tag
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo '::error::Use a tag such as v0.1.0 or v0.1.0-alpha.1'
+            exit 1
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build-windows.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the tested package from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fxsound-split-windows-x64
+          path: dist
+          digest-mismatch: error
+
+      - name: Verify assets and publish the existing tag
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          tag="$GITHUB_REF_NAME"
+          # Refuse to attach an older build to a tag that was moved mid-run.
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo '::error::The release tag no longer points at the tested commit.'
+            exit 1
+          fi
+          flags=()
+          if [[ "$tag" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
+            --title "FxSound Split $tag for Windows x64" \
+            --notes "Download FxSound-Split-windows-x64.zip and extract the entire folder. Install [official FxSound](https://www.fxsound.com/) for its virtual driver, then quit the official tray app before starting FxSound.exe. The standalone checker works without the driver. These binaries are unsigned. [Setup and source]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/STEREO_SPLIT.md)." \
+            FxSound-Split-windows-x64.zip FxSound-Split-Check.exe SHA256SUMS.txt

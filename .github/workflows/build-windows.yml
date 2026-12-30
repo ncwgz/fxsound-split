@@ -1,0 +1,63 @@
+name: Build FxSound Split for Windows
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - name: Check out FxSound Split and its resources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Check out JUCE 9.0.6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: 654bdbc7a9db0dae90849b44abe91f339e9f0768
+          path: .ci-juce
+          persist-credentials: false
+
+      - name: Locate Visual Studio 2026 and expose the JUCE modules
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -version '[18.0,19.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio 2026 with C++ build tools is required.' }
+          "VSDEVCMD=$vs\Common7\Tools\VsDevCmd.bat" >> $env:GITHUB_ENV
+          # The checked-in Projucer project includes C:\JUCE\modules.
+          New-Item -ItemType Junction -Path C:\JUCE -Target "$env:GITHUB_WORKSPACE\.ci-juce"
+
+      - name: Run routing tests and build the checker and x64 Release application
+        shell: cmd
+        run: |
+          call "%VSDEVCMD%" -no_logo -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          call build-split.cmd
+          if errorlevel 1 exit /b 1
+
+      - name: Package the Windows build and calculate checksums
+        run: python .github/scripts/package-windows.py
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fxsound-split-windows-x64
+          path: |
+            dist/FxSound-Split-windows-x64.zip
+            dist/FxSound-Split-Check.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
